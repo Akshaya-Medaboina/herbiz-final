@@ -7,9 +7,7 @@ import {PRODUCTS,CATEGORIES} from './public/products.js';
 const app=express(), sessions=new Map(), hits=new Map();
 const users=existsSync('users.json')?JSON.parse(readFileSync('users.json')):[];
 app.set('trust proxy',1); // real visitor IP behind a hosting proxy
-app.use('/api/listings',express.json({limit:'600kb'}));
 app.use(express.json({limit:'30kb'}));
-const listings=existsSync('listings.json')?JSON.parse(readFileSync('listings.json')):[];
 app.use(express.static('public'));
 
 const hash=(pw,salt)=>scryptSync(pw,salt,64);
@@ -17,27 +15,6 @@ const start=(res,u)=>{const t=randomBytes(32).toString('hex');sessions.set(t,{na
   res.cookie('sid',t,{httpOnly:true,sameSite:'lax',secure:process.env.NODE_ENV==='production'}).json(sessions.get(t));};
 const sid=req=>/(?:^|; )sid=([a-f0-9]+)/.exec(req.headers.cookie||'')?.[1];
 const fail=(res,m,c=400)=>res.status(c).json({error:m});
-
-const store=()=>writeFileSync('listings.json',JSON.stringify(listings));
-const owner=req=>{const u=sessions.get(sid(req));return u?.role==='owner'&&u.email?u:null;};
-const clean=(v,n)=>String(v||'').replace(/[<>"]/g,'').trim().slice(0,n);
-app.get('/api/listings',(req,res)=>{const me=owner(req)?.email;res.json(listings.map(({email,...p})=>({...p,mine:email===me})));});
-app.post('/api/listings',(req,res)=>{
-  const u=owner(req);if(!u) return fail(res,'Log in with a business owner account (not the demo button) to add products.',401);
-  const b=req.body, name=clean(b.name,80), seller=clean(b.seller,60), city=clean(b.city,40), description=clean(b.description,300), price=Math.round(Number(b.price));
-  const image=String(b.image||'');
-  if(!name||!seller||!city||!description) return fail(res,'Fill in every field.');
-  if(!(price>0&&price<=1000000)) return fail(res,'Enter a valid price.');
-  if(!CATEGORIES.includes(b.category)) return fail(res,'Choose a category.');
-  if(!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(image)) return fail(res,'Choose a photo.');
-  if(listings.length>=100) return fail(res,'The demo is full. Delete a product first.');
-  listings.push({id:Date.now(),name,seller,city,description,price,category:b.category,image,email:u.email});store();res.json({});
-});
-app.post('/api/listings/delete',(req,res)=>{
-  const u=owner(req), i=listings.findIndex(p=>p.id===req.body.id&&p.email===u?.email);
-  if(i<0) return fail(res,'Product not found.',404);
-  listings.splice(i,1);store();res.json({});
-});
 
 app.post('/api/register',(req,res)=>{
   const name=String(req.body.name||'').trim(), email=String(req.body.email||'').trim().toLowerCase(), password=String(req.body.password||'');
@@ -61,12 +38,23 @@ app.post('/api/logout',(req,res)=>{sessions.delete(sid(req));res.clearCookie('si
 const SYSTEM=`You are the HerBiz assistant. HerBiz is a marketplace for women-led small businesses in India.
 Site pages: Home, Marketplace (search, sort, category chips: All, ${CATEGORIES.join(', ')}), Login and registration.
 Buying: open Marketplace, choose a category, View Product, Add to Cart, then open the Cart button. Online payment and ordering are not available yet.
-Selling: click Start Your Business and register as a business owner. Business owners with an account can add a photo and product details from Start Your Business. You may give general advice on photos, pricing and descriptions.
+Selling: click Start Your Business and register as a business owner. Self-service product listing is not available yet; you may give general advice on photos, pricing and descriptions.
 Never invent products, policies, fees or contacts. Say when you don't know. Politely decline unrelated topics. Reply briefly in plain text.
 Listings (sample:true means an example, not a real item): ${JSON.stringify(PRODUCTS)}`;
 
+// Free helper: fixed answers matched by keywords
+const ANSWERS=[
+  [/price|pricing|cost|charge/i,'To price a product, add materials, your time, packaging and delivery, then add your profit.'],
+  [/photo|image|picture/i,'Take photos in daylight with a plain background. Show the front, a close-up and the size.'],
+  [/descri|caption/i,'Say what it is, what it is made of, its size, how to care for it and why it is special.'],
+  [/sell|upload|add|list|start|business/i,'Click Start Your Business and register as a business owner. Adding products yourself is not available yet.'],
+  [/buy|cart|order|pay/i,'Open Marketplace, pick a product and click Add to Cart. Online payment is not available yet.'],
+  [/login|log in|register|account|password/i,'Click Login, then Create an account. Passwords need at least 8 characters.'],
+  [/hi\b|hello|namaste|help/i,'Namaste! Ask me about selling, pricing, photos, descriptions or buying.']];
+const freeReply=text=>ANSWERS.find(([k])=>k.test(String(text||'')))?.[1]||'I can answer questions about selling, pricing, photos, descriptions, buying and accounts.';
+
 app.post('/api/chat',async(req,res)=>{
-  if(!process.env.ANTHROPIC_API_KEY) return fail(res,'The assistant is not set up yet: add ANTHROPIC_API_KEY to .env and restart.',503);
+  if(!process.env.ANTHROPIC_API_KEY) return res.json({reply:freeReply(req.body.messages?.at?.(-1)?.content)});
   const now=Date.now(), recent=(hits.get(req.ip)||[]).filter(t=>now-t<60000);
   if(recent.length>=15) return fail(res,'Too many messages. Please wait a minute.',429);
   hits.set(req.ip,[...recent,now]);
