@@ -30,4 +30,6 @@ dialog{border:0;border-radius:24px;padding:24px;width:min(460px,92%)}dialog::bac
 #log{flex:1;overflow:auto;padding:12px}#log p{white-space:pre-wrap;padding:10px 14px;border-radius:16px;margin:0 30px 10px 0;background:#fff;color:var(--ink)}#log .me{margin:0 0 10px 30px;background:var(--soft)}#chat form{display:flex;gap:8px;padding:10px}
 @media(max-width:1100px){#menu{display:block}nav{display:none;position:absolute;top:100%;left:0;right:0;background:#faf6ee;flex-direction:column;padding:12px}nav.open{display:flex}.grid{grid-template-columns:repeat(2,1fr)}.cats{grid-template-columns:repeat(3,1fr)}}
 @media(max-width:700px){.hero,.auth,.cols{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}.grid{grid-template-columns:1fr}.cats{grid-template-columns:1fr 1fr}.bar{flex-wrap:wrap}.tools{flex-direction:column}.tools select{width:100%}.top{right:8px}.low{left:8px}#auth{padding:24px}.demo{flex-direction:column}}
-.three{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:24px;margin-top:24px}summary{cursor:pointer;color:var(--p);font-weight:700}.icon{font-size:4rem;color:var(--a)}.post,#post{margin-bottom:14px}.chips .on{color:#fff}
+
+textarea{font:inherit;width:100%;padding:13px 18px;border:2px solid var(--line);border-radius:18px;background:#fff}
+.sell{display:grid;gap:12px;max-width:520px}

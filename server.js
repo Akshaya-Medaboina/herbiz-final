@@ -7,23 +7,37 @@ import {PRODUCTS,CATEGORIES} from './public/products.js';
 const app=express(), sessions=new Map(), hits=new Map();
 const users=existsSync('users.json')?JSON.parse(readFileSync('users.json')):[];
 app.set('trust proxy',1); // real visitor IP behind a hosting proxy
+app.use('/api/listings',express.json({limit:'600kb'}));
 app.use(express.json({limit:'30kb'}));
+const listings=existsSync('listings.json')?JSON.parse(readFileSync('listings.json')):[];
 app.use(express.static('public'));
-
-const posts=existsSync('posts.json')?JSON.parse(readFileSync('posts.json')):[];
-app.get('/api/posts',(req,res)=>res.json(posts.slice(-50).reverse()));
-app.post('/api/posts',(req,res)=>{
-  const u=sessions.get(sid(req)), text=String(req.body.text||'').trim();
-  if(!u) return res.status(401).json({error:'Please log in again.'});
-  if(!text||text.length>500) return res.status(400).json({error:'Write 1 to 500 characters.'});
-  posts.push({name:u.name,text,at:Date.now()});writeFileSync('posts.json',JSON.stringify(posts.slice(-200)));res.json({});
-});
 
 const hash=(pw,salt)=>scryptSync(pw,salt,64);
 const start=(res,u)=>{const t=randomBytes(32).toString('hex');sessions.set(t,{name:u.name,email:u.email,role:u.role});
   res.cookie('sid',t,{httpOnly:true,sameSite:'lax',secure:process.env.NODE_ENV==='production'}).json(sessions.get(t));};
 const sid=req=>/(?:^|; )sid=([a-f0-9]+)/.exec(req.headers.cookie||'')?.[1];
 const fail=(res,m,c=400)=>res.status(c).json({error:m});
+
+const store=()=>writeFileSync('listings.json',JSON.stringify(listings));
+const owner=req=>{const u=sessions.get(sid(req));return u?.role==='owner'&&u.email?u:null;};
+const clean=(v,n)=>String(v||'').replace(/[<>"]/g,'').trim().slice(0,n);
+app.get('/api/listings',(req,res)=>{const me=owner(req)?.email;res.json(listings.map(({email,...p})=>({...p,mine:email===me})));});
+app.post('/api/listings',(req,res)=>{
+  const u=owner(req);if(!u) return fail(res,'Log in with a business owner account (not the demo button) to add products.',401);
+  const b=req.body, name=clean(b.name,80), seller=clean(b.seller,60), city=clean(b.city,40), description=clean(b.description,300), price=Math.round(Number(b.price));
+  const image=String(b.image||'');
+  if(!name||!seller||!city||!description) return fail(res,'Fill in every field.');
+  if(!(price>0&&price<=1000000)) return fail(res,'Enter a valid price.');
+  if(!CATEGORIES.includes(b.category)) return fail(res,'Choose a category.');
+  if(!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(image)) return fail(res,'Choose a photo.');
+  if(listings.length>=100) return fail(res,'The demo is full. Delete a product first.');
+  listings.push({id:Date.now(),name,seller,city,description,price,category:b.category,image,email:u.email});store();res.json({});
+});
+app.post('/api/listings/delete',(req,res)=>{
+  const u=owner(req), i=listings.findIndex(p=>p.id===req.body.id&&p.email===u?.email);
+  if(i<0) return fail(res,'Product not found.',404);
+  listings.splice(i,1);store();res.json({});
+});
 
 app.post('/api/register',(req,res)=>{
   const name=String(req.body.name||'').trim(), email=String(req.body.email||'').trim().toLowerCase(), password=String(req.body.password||'');
@@ -45,9 +59,9 @@ app.get('/api/me',(req,res)=>res.json(sessions.get(sid(req))||null));
 app.post('/api/logout',(req,res)=>{sessions.delete(sid(req));res.clearCookie('sid').json({});});
 
 const SYSTEM=`You are the HerBiz assistant. HerBiz is a marketplace for women-led small businesses in India.
-Site pages: Home, Marketplace (search, sort, category chips: All, ${CATEGORIES.join(', ')}), Login and registration, Resources (short business guides), Community (logged-in members post messages).
+Site pages: Home, Marketplace (search, sort, category chips: All, ${CATEGORIES.join(', ')}), Login and registration.
 Buying: open Marketplace, choose a category, View Product, Add to Cart, then open the Cart button. Online payment and ordering are not available yet.
-Selling: click Start Your Business and register as a business owner. Self-service product listing is not available yet; you may give general advice on photos, pricing and descriptions.
+Selling: click Start Your Business and register as a business owner. Business owners with an account can add a photo and product details from Start Your Business. You may give general advice on photos, pricing and descriptions.
 Never invent products, policies, fees or contacts. Say when you don't know. Politely decline unrelated topics. Reply briefly in plain text.
 Listings (sample:true means an example, not a real item): ${JSON.stringify(PRODUCTS)}`;
 

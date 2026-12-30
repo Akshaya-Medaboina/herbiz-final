@@ -6,7 +6,7 @@ const api=async(url,body)=>{const r=await fetch(url,body&&{method:'POST',headers
   const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d?.error||'Something went wrong.');return d;};
 let user=null, cat='All', q='', sort='Featured', cart={};
 try{cart=JSON.parse(localStorage.cart||'{}')}catch{}
-const pic=p=>p.image?`<img class="pic" src="images/${p.image}${p.image.includes('.')?'':'.jpg'}" alt="${esc(p.name)}">`:`<div class="pic icon" aria-hidden="true">${INFO[p.category][0]}</div>`;
+const pic=p=>p.image?`<img class="pic" src="${p.image.startsWith('data:')?p.image:`images/${p.image}.jpg`}" alt="${esc(p.name)}">`:`<div class="pic">Photo coming soon</div>`;
 const eye=t=>`<p class="eye">${t}</p>`;
 
 const INFO={'Handmade Crafts':['✎','Pottery, weaving and art'],Clothing:['🏷','Block prints, linen and tailoring'],Jewellery:['✦','Silver, beads and oxidised finishes'],Food:['☕','Eggless bakes and millet treats'],Beauty:['♡','Neem, rose and botanical care'],'Home Decor':['⌂','Planters, baskets and shelves']};
@@ -36,7 +36,7 @@ function list(){
   <p class="row"><button class="btn soft" data-view="${p.id}">View Product</button><button class="btn" data-add="${p.id}">Add to Cart</button></p></div></article>`).join('')||'<p>No products match. Try another search or category.</p>';
 }
 
-const auth=reg=>user?`<div class="wrap sec"><h2>Hello, ${esc(user.name)}</h2><p>You are logged in as a ${user.role==='owner'?'business owner':'customer'}.</p><a class="btn" href="#marketplace">Browse marketplace</a> <button class="btn ghost" id="logout">Log out</button></div>`:
+const auth=reg=>user?`<div class="wrap sec"><h2>Hello, ${esc(user.name)}</h2><p>You are logged in as a ${user.role==='owner'?'business owner':'customer'}.</p><a class="btn" href="#marketplace">Browse marketplace</a> ${user.role==='owner'?'<a class="btn" href="#register">Add a product</a>':'To sell, log out and create a business owner account.'} <button class="btn ghost" id="logout">Log out</button></div>`:
 `<div class="wrap auth"><div class="side"><h2>Welcome back to your business.</h2><p>Check new enquiries, update your listings and pick up where you left off.</p></div>
 <form id="auth" data-reg="${reg?1:''}" novalidate>${eye(reg?'Register':'Login')}<h2>${reg?'Create your account':'Good to see you'}</h2><p>${reg?'Join HerBiz.':'Log in to your HerBiz account.'}</p>
 <div class="demo"><button type="button" data-demo="owner">Demo: business owner</button><button type="button" data-demo="customer">Demo: customer</button></div><p class="or">or use your email</p>
@@ -45,30 +45,32 @@ ${reg?'<label>Name<input name="name" autocomplete="name"></label><label>I am a<s
 <p class="err" role="alert"></p><button class="btn wide">${reg?'Create account':'Log in'}</button>
 <p>${reg?'Already registered? <a href="#login">Log in</a>':'New to HerBiz? <a href="#register">Create an account</a>'}</p></form></div>`;
 
-const GUIDES=[['Selling','Price your product','Add materials, packaging, delivery and your own time per hour, then add a profit margin. Compare with similar products before fixing the price.'],
-['Selling','Take better product photos','Use daylight near a window and a plain background. Show the front, a close-up and the product in use.'],
-['Selling','Write a clear description','Say what it is, the material, size, how to care for it and how long it takes to make.'],
-['Marketing','Use WhatsApp for orders','Keep a catalogue with photos and prices, confirm each order in writing and share delivery dates early.'],
-['Money','Keep simple accounts','Record every sale and expense the day it happens, and keep business money separate from household money.'],
-['Registration','Register your small business','Look up Udyam registration for micro businesses. Food sellers should check FSSAI requirements. Confirm rules on the official government sites.']];
-const resources=()=>`<div class="wrap sec">${eye('Resources')}<h1>Learn to grow your business</h1><p>Short, practical guides for women running small businesses.</p>
-<div class="chips">${['All','Selling','Marketing','Money','Registration'].map((t,i)=>`<button data-topic="${t}" class="${i?'':'on'}">${t}</button>`).join('')}</div>
-<div class="three">${GUIDES.map(([t,h,x])=>`<article class="card" data-t="${t}"><div>${eye(t)}<h3>${h}</h3><details><summary>Read guide</summary><p>${x}</p></details></div></article>`).join('')}</div></div>`;
-const community=()=>`<div class="wrap sec">${eye('Community')}<h1>Ask, share and support each other</h1><p>Questions and tips from HerBiz members.</p>
-${user?'<form id="post" class="card"><div><label>Your message<input name="text" maxlength="500" required></label><p class="err" role="alert"></p><button class="btn">Post</button></div></form>':'<p><a class="btn" href="#login">Log in to post</a></p>'}<div id="posts">Loading…</div></div>`;
-async function posts(){try{const all=await api('/api/posts'),box=$('#posts');if(box)box.innerHTML=all.map(p=>`<article class="card post"><div><b>${esc(p.name)}</b><p>${esc(p.text)}</p><small>${new Date(p.at).toLocaleDateString('en-IN')}</small></div></article>`).join('')||'<p>No posts yet. Start the first conversation.</p>';}catch(x){const box=$('#posts');if(box)box.textContent=x.message;}}
-
-const about=()=>`<div class="wrap sec">${eye('About')}<h1>Her business, her dreams, her growth</h1><p>HerBiz is a digital home for women-led small businesses, where makers selling from home studios, kitchens and small shops can be found.</p>
-<div class="three">${[['For sellers','Set up an account, learn from practical guides and talk with other members.'],['For customers','Browse by category and discover women-made products from across India.'],['Our aim','To help women entrepreneurs turn their ideas into thriving businesses.']].map(([h,x])=>`<article class="card"><div><h3>${h}</h3><p>${x}</p></div></article>`).join('')}</div>
-<p><a class="btn" href="#marketplace">Explore Marketplace</a> <a class="btn ghost" href="#community">Join the community</a></p></div>`;
-const dashboard=()=>user?`<div class="wrap sec">${eye('Dashboard')}<h1>Hello, ${esc(user.name)}</h1><div class="three">${[['Marketplace','Browse products','#marketplace'],['Resources','Read business guides','#resources'],['Community','Post a question or tip','#community'],['Account','Log out or check your role','#login']].map(([h,x,l])=>`<article class="card"><div><h3>${h}</h3><p>${x}</p><a class="btn" href="${l}">Open</a></div></article>`).join('')}</div></div>`:auth(false);
+const BASE=PRODUCTS.length;
+const loadListings=async()=>{try{const l=await api('/api/listings');PRODUCTS.splice(BASE,Infinity,...l);}catch{}};
+const sell=()=>{const mine=PRODUCTS.filter(p=>p.mine);return `<div class="wrap sec">${eye('Sell on HerBiz')}<h2>Add a product</h2>
+${user.email?`<form id="sell" class="sell"><label>Photo<input name="photo" type="file" accept="image/*" required></label><label>Product name<input name="name" maxlength="80" required></label>
+<label>Business name<input name="seller" maxlength="60" required></label><label>City<input name="city" maxlength="40" required></label>
+<label>Category<select name="category">${CATEGORIES.map(c=>`<option>${c}</option>`).join('')}</select></label><label>Price (₹)<input name="price" type="number" min="1" required></label>
+<label>Description<textarea name="description" rows="3" maxlength="300" required></textarea></label><p class="err" role="alert"></p><button class="btn">Publish product</button></form>
+<h3>Your products (${mine.length})</h3>${mine.map(p=>`<p class="row"><span>${p.name} · ${rs(p.price)}</span><button data-del="${p.id}">Delete</button></p>`).join('')||'<p>No products yet.</p>'}`
+:'<p>Demo accounts cannot publish. Log out, then create a business owner account.</p>'}<p><button class="btn ghost" id="logout">Log out</button></p></div>`;};
+// Shrinks the photo so it uploads quickly
+const shrink=async file=>{const img=await createImageBitmap(file), k=Math.min(1,700/Math.max(img.width,img.height)), c=document.createElement('canvas');
+  c.width=img.width*k;c.height=img.height*k;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(img,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.75);};
+document.addEventListener('submit',async e=>{
+  if(e.target.id!=='sell')return;e.preventDefault();
+  const f=e.target, err=f.querySelector('.err'), btn=f.querySelector('button'), v=Object.fromEntries(new FormData(f));
+  btn.disabled=true;err.textContent='';
+  try{let image;try{image=await shrink(v.photo);}catch{throw Error('That photo could not be read. Use a JPG or PNG.');}
+    delete v.photo;await api('/api/listings',{...v,image});await loadListings();cat='All';q='';location.hash='marketplace';}
+  catch(x){err.textContent=x.message;btn.disabled=false;}
+});
 
 function render(){
   let page=location.hash.slice(1)||'home';
   if(page==='assistant'){openChat();return;}
-  app.innerHTML=page==='home'?home():page==='marketplace'?market():page==='resources'?resources():page==='community'?community():page==='about'?about():page==='dashboard'?dashboard():page==='login'||page==='register'?auth(page==='register'):home();
+  app.innerHTML=page==='home'?home():page==='marketplace'?market():page==='register'&&user?.role==='owner'?sell():page==='login'||page==='register'?auth(page==='register'):`<div class="wrap sec"><h2>${page[0].toUpperCase()+page.slice(1).replace(/[^a-z]/g,'')}</h2><p>This page has not been rebuilt yet.</p><a class="btn" href="#home">Back to Home</a></div>`;
   if(page==='marketplace') list();
-  if(page==='community') posts();
   document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.hash==='#'+page));
   $('#loginLink').textContent=user?'Account':'Login';
   $('nav').classList.remove('open');scrollTo(0,0);
@@ -80,27 +82,26 @@ function showCart(){const rows=PRODUCTS.filter(p=>cart[p.id]);
 
 document.addEventListener('click',async e=>{
   const t=e.target.closest('button');if(!t)return;const d=t.dataset;
-  if(d.topic){document.querySelectorAll('[data-topic]').forEach(b=>b.classList.toggle('on',b===t));document.querySelectorAll('[data-t]').forEach(c=>c.hidden=d.topic!=='All'&&c.dataset.t!==d.topic);}
   if(d.cat){cat=d.cat;list();}
   if(d.go){cat=d.go;q='';location.hash='marketplace';}
   if(d.add){cart[d.add]=(cart[d.add]||0)+1;count();t.textContent='Added ✓';}
   if(d.view){const p=PRODUCTS.find(p=>p.id==d.view);show(`${pic(p)}<h3>${p.name}</h3><p>by ${p.seller} · ${p.city}</p><p>${p.description}</p><p><b>${rs(p.price)}</b></p><button class="btn" data-add="${p.id}">Add to Cart</button> `);}
+  if(d.del){await api('/api/listings/delete',{id:+d.del});await loadListings();render();}
   if(d.remove){delete cart[d.remove];count();showCart();}
   if('close' in d)modal.close();
   if(t.id==='cartBtn')showCart();
   if(t.id==='menu')$('nav').classList.toggle('open');
   if(t.className==='heart'){const on=t.textContent==='♡';t.textContent=on?'♥':'♡';t.setAttribute('aria-pressed',on);}
-  if(d.demo){try{user=await api('/api/demo',{role:d.demo});render();}catch(x){$('.err').textContent=x.message;}}
-  if(t.id==='logout'){await api('/api/logout',{});user=null;render();}
+  if(d.demo){try{user=await api('/api/demo',{role:d.demo});await loadListings();render();}catch(x){$('.err').textContent=x.message;}}
+  if(t.id==='logout'){await api('/api/logout',{});user=null;await loadListings();render();}
 });
 document.addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value;list();}if(e.target.id==='sort'){sort=e.target.value;list();}});
 document.addEventListener('submit',async e=>{
-  if(e.target.id==='post'){e.preventDefault();const f=e.target;try{await api('/api/posts',Object.fromEntries(new FormData(f)));f.reset();f.querySelector('.err').textContent='';posts();}catch(x){f.querySelector('.err').textContent=x.message;}return;}
   if(e.target.id!=='auth')return;e.preventDefault();
   const f=e.target, v=Object.fromEntries(new FormData(f)), reg=f.dataset.reg, err=f.querySelector('.err');
   err.textContent=reg&&v.name.trim().length<2?'Enter your name.':!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email.trim())?'Enter a valid email.':!v.password?'Enter your password.':reg&&v.password.length<8?'Use at least 8 characters.':'';
   if(err.textContent)return;
-  try{user=await api(reg?'/api/register':'/api/login',v);render();}catch(x){err.textContent=x.message;}
+  try{user=await api(reg?'/api/register':'/api/login',v);await loadListings();render();}catch(x){err.textContent=x.message;}
 });
 
 const chat=$('#chat'), log=$('#log'), input=chat.querySelector('input'), history=[];
@@ -119,4 +120,4 @@ chat.querySelector('form').onsubmit=async e=>{
   send.disabled=false;log.scrollTop=log.scrollHeight;
 };
 addEventListener('hashchange',render);count();
-api('/api/me').then(u=>user=u).catch(()=>{}).finally(render);
+api('/api/me').then(u=>user=u).catch(()=>{}).then(loadListings).finally(render);
