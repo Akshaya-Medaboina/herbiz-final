@@ -10,13 +10,15 @@ Needs Node.js 22.9 or newer.
 The key stays on the server. Never commit .env or put the key in public/.
 
 ## Structure
-    server.js            backend: login, registration, /api/chat
+    server.js            backend: login, registration, product uploads, /api/chat
     public/index.html    header, footer, chat window
     public/app.js        pages, filtering, cart, forms, chat
-    public/products.js   product listings (edit here)
+    public/products.js   sample product listings (edit here)
+    products.json        owner-uploaded product listings (created automatically)
+    public/uploads/      uploaded product images (created automatically)
     public/styles.css    design
     public/images/       cropped from your screenshots; replace with originals (same names)
 
 ## Before going live
-Accounts are stored in users.json and sessions in memory: use a database. Use HTTPS with NODE_ENV=production,
+Accounts and owner-uploaded product listings are stored in local JSON files and sessions in memory: use a database. Use HTTPS with NODE_ENV=production,
 rate-limit login and registration, remove the demo buttons, and set a spend limit on your API key.

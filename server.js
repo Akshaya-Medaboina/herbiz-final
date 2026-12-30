@@ -1,13 +1,16 @@
 import express from 'express';
 import Anthropic from '@anthropic-ai/sdk';
 import {randomBytes,scryptSync,timingSafeEqual} from 'node:crypto';
-import {readFileSync,writeFileSync,existsSync} from 'node:fs';
+import {readFileSync,writeFileSync,existsSync,mkdirSync} from 'node:fs';
 import {PRODUCTS,CATEGORIES} from './public/products.js';
 
 const app=express(), sessions=new Map(), hits=new Map();
 const users=existsSync('users.json')?JSON.parse(readFileSync('users.json')):[];
+const productFile='products.json';
+const ownerProducts=existsSync(productFile)?JSON.parse(readFileSync(productFile)) : [];
+mkdirSync('public/uploads',{recursive:true});
 app.set('trust proxy',1); // real visitor IP behind a hosting proxy
-app.use(express.json({limit:'30kb'}));
+app.use(express.json({limit:'4mb'}));
 app.use(express.static('public'));
 
 const hash=(pw,salt)=>scryptSync(pw,salt,64);
@@ -32,13 +35,40 @@ app.post('/api/login',(req,res)=>{
   start(res,u);
 });
 app.post('/api/demo',(req,res)=>start(res,req.body.role==='owner'?{name:'Demo Owner',role:'owner'}:{name:'Demo Customer',role:'customer'}));
+app.get('/api/products',(req,res)=>{const session=sessions.get(sid(req));res.json([...PRODUCTS,...ownerProducts.map(({ownerEmail,...p})=>({...p,...(session?.email===ownerEmail?{ownerEmail}: {})}))]);});
+app.post('/api/products',(req,res)=>{
+  const session=sessions.get(sid(req));
+  if(!session) return fail(res,'Please log in first.',401);
+  if(session.role!=='owner') return fail(res,'Only business owners can upload products.',403);
+  const {name,category,price,description,city,imageData,imageType}=req.body||{};
+  const cleanName=String(name||'').trim(), cleanDescription=String(description||'').trim(), cleanCity=String(city||'').trim();
+  const amount=Number(price);
+  if(cleanName.length<2||cleanName.length>80) return fail(res,'Product name must be 2 to 80 characters.');
+  if(!CATEGORIES.includes(category)) return fail(res,'Choose a valid category.');
+  if(!Number.isFinite(amount)||amount<=0||amount>10000000) return fail(res,'Enter a valid price.');
+  if(cleanDescription.length<10||cleanDescription.length>600) return fail(res,'Description must be 10 to 600 characters.');
+  if(cleanCity.length<2||cleanCity.length>60) return fail(res,'Enter your city.');
+  let image='';
+  if(imageData){
+    if(!['image/jpeg','image/png','image/webp'].includes(imageType)) return fail(res,'Use a JPG, PNG or WebP image.');
+    const match=/^data:image\/(?:jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(imageData);
+    if(!match) return fail(res,'The uploaded image is invalid.');
+    const bytes=Buffer.from(match[1],'base64');
+    if(!bytes.length||bytes.length>2*1024*1024) return fail(res,'Image must be 2 MB or smaller.');
+    const ext={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[imageType];
+    const filename=`product-${randomBytes(12).toString('hex')}.${ext}`;
+    writeFileSync(`public/uploads/${filename}`,bytes); image=`uploads/${filename}`;
+  }
+  const product={id:`owner-${randomBytes(8).toString('hex')}`,name:cleanName,category,price:Math.round(amount*100)/100,seller:session.name,city:cleanCity,image,description:cleanDescription,ownerEmail:session.email};
+  ownerProducts.push(product);writeFileSync(productFile,JSON.stringify(ownerProducts,null,2));res.status(201).json(product);
+});
 app.get('/api/me',(req,res)=>res.json(sessions.get(sid(req))||null));
 app.post('/api/logout',(req,res)=>{sessions.delete(sid(req));res.clearCookie('sid').json({});});
 
 const SYSTEM=`You are the HerBiz assistant. HerBiz is a marketplace for women-led small businesses in India.
 Site pages: Home, Marketplace (search, sort, category chips: All, ${CATEGORIES.join(', ')}), Login and registration.
 Buying: open Marketplace, choose a category, View Product, Add to Cart, then open the Cart button. Online payment and ordering are not available yet.
-Selling: click Start Your Business and register as a business owner. Self-service product listing is not available yet; you may give general advice on photos, pricing and descriptions.
+Selling: register as a business owner, open the Owner Dashboard and use Upload Product to list an item.
 Never invent products, policies, fees or contacts. Say when you don't know. Politely decline unrelated topics. Reply briefly in plain text.
 Listings (sample:true means an example, not a real item): ${JSON.stringify(PRODUCTS)}`;
 
@@ -47,7 +77,7 @@ const ANSWERS=[
   [/price|pricing|cost|charge/i,'To price a product, add materials, your time, packaging and delivery, then add your profit.'],
   [/photo|image|picture/i,'Take photos in daylight with a plain background. Show the front, a close-up and the size.'],
   [/descri|caption/i,'Say what it is, what it is made of, its size, how to care for it and why it is special.'],
-  [/sell|upload|add|list|start|business/i,'Click Start Your Business and register as a business owner. Adding products yourself is not available yet.'],
+  [/sell|upload|add|list|start|business/i,'Log in as a business owner, open the Owner Dashboard and choose Upload Product to add a listing.'],
   [/buy|cart|order|pay/i,'Open Marketplace, pick a product and click Add to Cart. Online payment is not available yet.'],
   [/login|log in|register|account|password/i,'Click Login, then Create an account. Passwords need at least 8 characters.'],
   [/hi\b|hello|namaste|help/i,'Namaste! Ask me about selling, pricing, photos, descriptions or buying.']];
